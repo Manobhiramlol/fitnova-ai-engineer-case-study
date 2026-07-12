@@ -1,0 +1,56 @@
+"""FitNova Call Intelligence API."""
+
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, HTTPException, status
+
+from app.analysis.llm_service import LLMAnalysisError
+from app.database import init_db
+from app.dependencies import get_call_pipeline
+from app.ingestion.audio_validator import AudioValidationError
+from app.schemas import CallResponse, ProcessCallRequest
+from app.services.call_pipeline import CallPipelineService
+from app.storage.call_repository import StorageError
+from app.transcription.whisper_service import TranscriptionError
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Initialize application resources on startup."""
+    init_db()
+    yield
+
+
+app = FastAPI(
+    title="FitNova Call Intelligence",
+    description="Phase 1 prototype: Audio → Whisper → LLM → SQLite",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+
+@app.get("/health")
+def health_check() -> dict[str, str]:
+    """Simple health check endpoint."""
+    return {"status": "ok"}
+
+
+@app.post("/process-call", response_model=CallResponse, status_code=status.HTTP_201_CREATED)
+def process_call(
+    request: ProcessCallRequest,
+    pipeline: CallPipelineService = Depends(get_call_pipeline),
+) -> CallResponse:
+    """Process a sales call audio file through the full analysis pipeline."""
+    try:
+        return pipeline.process_call(request.audio_path)
+    except AudioValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except TranscriptionError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    except LLMAnalysisError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    except StorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc),
+        ) from exc
