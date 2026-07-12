@@ -5,14 +5,16 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, status
 
 from app.analysis.llm_service import LLMAnalysisError
-from app.database import init_db
+from app.database import get_db, init_db
 from app.dependencies import get_call_pipeline
 from app.ingestion.sources import Call
 from app.ingestion.audio_validator import AudioValidationError
-from app.schemas import CallResponse, ProcessCallRequest
+from app.models import Feedback
+from app.schemas import CallResponse, FeedbackResponse, FeedbackSubmissionRequest, ProcessCallRequest
 from app.services.call_pipeline import CallPipelineService
 from app.storage.call_repository import StorageError
 from app.transcription.whisper_service import TranscriptionError
+from sqlalchemy.orm import Session
 
 
 @asynccontextmanager
@@ -65,3 +67,27 @@ def process_call(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(exc),
         ) from exc
+
+
+@app.post("/feedback", response_model=FeedbackResponse, status_code=status.HTTP_201_CREATED)
+def submit_feedback(
+    request: FeedbackSubmissionRequest,
+    db: Session = Depends(get_db),
+) -> FeedbackResponse:
+    """Persist advisor feedback for a processed call."""
+    feedback = Feedback(
+        call_id=request.call_id,
+        advisor_id=request.advisor_id,
+        feedback_text=request.feedback_text,
+        status="Pending",
+    )
+    try:
+        db.add(feedback)
+        db.commit()
+        db.refresh(feedback)
+        return feedback
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()

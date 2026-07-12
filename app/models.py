@@ -22,3 +22,16 @@ class Call(Base):
     analysis_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     transcript_with_speakers: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Feedback(Base):
+    """Lightweight advisor feedback for contested analysis."""
+
+    __tablename__ = "feedback"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    call_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    advisor_id: Mapped[str] = mapped_column(Text, nullable=False)
+    feedback_text: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="Pending")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -15,7 +15,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.config import get_settings
-from app.models import Call
+from app.models import Call, Feedback
 
 
 st.set_page_config(page_title="FitNova Call Intelligence", page_icon="📈", layout="wide")
@@ -246,7 +246,37 @@ def render_advisor(df: pd.DataFrame) -> None:
     summary_text = advisor_df.iloc[0].get("summary") or "No summary available."
     st.write(summary_text)
 
-    st.button("Contest this Analysis", use_container_width=True)
+    for _, row in advisor_df.head(10).iterrows():
+        st.markdown(f"### Call {int(row['id'])}")
+        with st.expander(f"Contest Analysis for call {int(row['id'])}"):
+            feedback_text = st.text_area(
+                "Describe why you want to contest this analysis",
+                key=f"feedback_{int(row['id'])}",
+            )
+            if st.button("Submit Feedback", key=f"submit_{int(row['id'])}"):
+                if feedback_text.strip():
+                    Session = get_dashboard_session()
+                    session = Session()
+                    try:
+                        session.add(
+                            Feedback(
+                                call_id=int(row['id']),
+                                advisor_id=str(selected_advisor),
+                                feedback_text=feedback_text.strip(),
+                                status="Pending",
+                            )
+                        )
+                        session.commit()
+                        st.success("Feedback submitted successfully.")
+                    except Exception as exc:
+                        st.error(f"Could not save feedback: {exc}")
+                        session.rollback()
+                    finally:
+                        session.close()
+                else:
+                    st.warning("Please enter feedback before submitting.")
+
+        st.write(f"Current Status: Pending")
 
 
 def main() -> None:

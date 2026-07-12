@@ -2,7 +2,10 @@
 
 from pathlib import Path
 
-import whisper
+try:
+    import whisper  # type: ignore
+except ModuleNotFoundError:  # pragma: no cover - optional dependency in test environments
+    whisper = None
 
 
 class TranscriptionError(Exception):
@@ -19,6 +22,8 @@ class WhisperTranscriptionService:
 
     def _load_model(self):
         """Lazy-load the Whisper model on first use."""
+        if whisper is None:
+            raise TranscriptionError("Whisper is not installed. Install the optional dependency to enable transcription.")
         if self._model is None:
             self._model = whisper.load_model(self.model_name)
         return self._model

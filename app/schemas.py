@@ -30,6 +30,27 @@ class ProcessCallRequest(BaseModel):
     audio_path: str = Field(..., description="Path to the audio file relative to project root or absolute")
 
 
+class FeedbackSubmissionRequest(BaseModel):
+    """Request body for submitting advisor feedback about a processed call."""
+
+    call_id: int = Field(..., ge=1)
+    advisor_id: str = Field(..., min_length=1)
+    feedback_text: str = Field(..., min_length=1)
+
+
+class FeedbackResponse(BaseModel):
+    """Response returned after saving advisor feedback."""
+
+    id: int
+    call_id: int
+    advisor_id: str
+    feedback_text: str
+    status: str
+    created_at: datetime | None = None
+
+    model_config = {"from_attributes": True}
+
+
 class AnalysisResult(BaseModel):
     """Validated LLM analysis output with a richer rubric."""
 

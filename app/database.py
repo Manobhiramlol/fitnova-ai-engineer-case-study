@@ -1,5 +1,6 @@
 """SQLAlchemy database engine and session management."""
 
+import importlib
 from collections.abc import Generator
 from functools import lru_cache
 from pathlib import Path
@@ -13,7 +14,7 @@ from app.config import get_settings
 
 def _ensure_models_imported() -> None:
     """Import ORM models so Base.metadata includes the mapped tables."""
-    from app import models  # noqa: F401
+    importlib.import_module("app.models")
 
 
 class Base(DeclarativeBase):
@@ -21,17 +22,28 @@ class Base(DeclarativeBase):
 
 
 @lru_cache
+def _get_engine(database_url: str) -> Engine:
+    """Create and cache the SQLAlchemy engine for a specific database URL."""
+    connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
+    return create_engine(database_url, connect_args=connect_args)
+
+
 def get_engine() -> Engine:
-    """Create and cache the SQLAlchemy engine."""
+    """Return the SQLAlchemy engine for the active database URL."""
     settings = get_settings()
-    connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
-    return create_engine(settings.database_url, connect_args=connect_args)
+    return _get_engine(settings.database_url)
 
 
 @lru_cache
+def _get_session_factory(database_url: str) -> sessionmaker[Session]:
+    """Create and cache the session factory for a specific database URL."""
+    return sessionmaker(autocommit=False, autoflush=False, bind=_get_engine(database_url))
+
+
 def get_session_factory() -> sessionmaker[Session]:
-    """Create and cache the session factory."""
-    return sessionmaker(autocommit=False, autoflush=False, bind=get_engine())
+    """Return the session factory for the active database URL."""
+    settings = get_settings()
+    return _get_session_factory(settings.database_url)
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -54,24 +66,28 @@ def init_db() -> None:
 
     engine = get_engine()
     Base.metadata.create_all(bind=engine)
-    _ensure_call_columns(engine)
+    _ensure_schema_migrations(engine)
 
 
-def _ensure_call_columns(engine: Engine) -> None:
-    """Add new columns to existing SQLite calls tables when missing."""
+def _ensure_schema_migrations(engine: Engine) -> None:
+    """Apply SQLite schema migrations for existing databases without deleting the file."""
     inspector = inspect(engine)
-    if "calls" not in inspector.get_table_names():
-        return
+    existing_tables = set(inspector.get_table_names())
 
-    existing_columns = {column["name"] for column in inspector.get_columns("calls")}
-    migrations = {
-        "audio_path": "ALTER TABLE calls ADD COLUMN audio_path TEXT",
-        "raw_analysis": "ALTER TABLE calls ADD COLUMN raw_analysis TEXT",
-        "analysis_json": "ALTER TABLE calls ADD COLUMN analysis_json TEXT",
-        "transcript_with_speakers": "ALTER TABLE calls ADD COLUMN transcript_with_speakers TEXT",
-    }
+    if "calls" in existing_tables:
+        existing_columns = {column["name"] for column in inspector.get_columns("calls")}
+        migrations = {
+            "audio_path": "ALTER TABLE calls ADD COLUMN audio_path TEXT",
+            "raw_analysis": "ALTER TABLE calls ADD COLUMN raw_analysis TEXT",
+            "analysis_json": "ALTER TABLE calls ADD COLUMN analysis_json TEXT",
+            "transcript_with_speakers": "ALTER TABLE calls ADD COLUMN transcript_with_speakers TEXT",
+        }
 
-    with engine.begin() as connection:
-        for column_name, statement in migrations.items():
-            if column_name not in existing_columns:
-                connection.execute(text(statement))
+        with engine.begin() as connection:
+            for column_name, statement in migrations.items():
+                if column_name not in existing_columns:
+                    connection.execute(text(statement))
+
+    if "feedback" not in existing_tables:
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE IF NOT EXISTS feedback (id INTEGER NOT NULL, call_id INTEGER NOT NULL, advisor_id TEXT NOT NULL, feedback_text TEXT NOT NULL, status TEXT NOT NULL, created_at DATETIME, PRIMARY KEY (id))"))

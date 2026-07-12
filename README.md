@@ -153,6 +153,15 @@ Mocked placeholders:
 
 ## Streamlit Dashboard
 
+## Prototype human-in-the-loop feedback
+
+The advisor dashboard now includes a lightweight contestation workflow for AI-generated flags.
+
+- Each processed call can be expanded in the Advisor view.
+- Advisors can enter feedback explaining why they want to contest an analysis.
+- Feedback is stored in a simple SQLite `feedback` table with a `Pending` status.
+- This is intentionally lightweight and is meant as a prototype only; it does not include manager review UI, notifications, or authentication.
+
 ## Production-readiness and edge cases
 
 The pipeline now handles several robustness cases without changing the existing architecture:
