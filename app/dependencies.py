@@ -12,6 +12,7 @@ from app.config import Settings, get_settings
 from app.database import get_db
 from app.ingestion.audio_validator import AudioValidator
 from app.ingestion.diarization_service import SpeakerDiarizationService
+from app.ingestion.sources import CallSource, LocalFolderSource, TelephonySource
 from app.services.call_pipeline import CallPipelineService
 from app.storage.call_repository import CallRepository
 from app.transcription.whisper_service import WhisperTranscriptionService
@@ -47,12 +48,25 @@ def get_diarization_service() -> SpeakerDiarizationService:
     return SpeakerDiarizationService(auth_token=os.getenv("PYANNOTE_AUTH_TOKEN"))
 
 
+@lru_cache
+def get_call_source() -> CallSource:
+    """Instantiate the configured call source provider."""
+    source_type = os.getenv("CALL_SOURCE", "local").strip().lower()
+    if source_type == "local":
+        folder = os.getenv("LOCAL_CALLS_FOLDER", "data")
+        return LocalFolderSource(folder_path=folder, source_name="local")
+    if source_type == "telephony":
+        return TelephonySource(source_name="telephony")
+    raise RuntimeError(f"Unsupported CALL_SOURCE: {source_type}")
+
+
 def get_call_pipeline(
     db: Session = Depends(get_db),
     audio_validator: AudioValidator = Depends(get_audio_validator),
     transcription_service: WhisperTranscriptionService = Depends(get_whisper_service),
     analysis_service: LLMAnalysisService = Depends(get_analysis_service),
     diarization_service: SpeakerDiarizationService = Depends(get_diarization_service),
+    call_source: CallSource = Depends(get_call_source),
 ) -> CallPipelineService:
     """Build the call processing pipeline with injected dependencies."""
     return CallPipelineService(

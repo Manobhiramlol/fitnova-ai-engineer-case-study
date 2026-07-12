@@ -102,6 +102,87 @@ Example response:
 }
 ```
 
+## Source-Agnostic Ingestion
+
+Phase 3 introduces a lightweight source abstraction so the processing pipeline no longer depends on audio coming from a single place.
+
+### Architecture
+
+The ingestion layer now uses a small `CallSource` interface with two implementations:
+
+- `LocalFolderSource`: reads local audio files from a configurable folder.
+- `TelephonySource`: a mocked placeholder for future provider integration.
+
+The processing pipeline accepts a `Call` object, which contains:
+
+- `call_id`
+- `audio_path`
+- `source_name`
+- `advisor_id` (mocked when unavailable)
+- `team_id` (mocked when unavailable)
+- `organization_id` (mocked when unavailable)
+- `created_at`
+- `metadata`
+
+The existing `/process-call` endpoint continues to accept an audio path. Internally it is converted into a `Call` object so the rest of the pipeline can stay source-agnostic.
+
+### Switching Providers
+
+Set the environment variable to choose the ingestion source:
+
+```env
+CALL_SOURCE=local
+```
+
+Supported values today:
+
+- `local` — works with local audio files from `LOCAL_CALLS_FOLDER` (defaults to `data`)
+- `telephony` — mocked and intentionally not implemented
+
+### Implemented vs Mocked Providers
+
+Implemented:
+
+- Local folder ingestion
+
+Mocked placeholders:
+
+- Telephony integration
+- CRM integration
+- S3 ingestion
+
+## Streamlit Dashboard
+
+## Production-readiness and edge cases
+
+The pipeline now handles several robustness cases without changing the existing architecture:
+
+- Unsupported or corrupt audio files return a clear validation/transcription error.
+- Empty transcripts are persisted with a failure reason and a meaningful response payload.
+- Very short calls are still analyzed and tagged with `short-call`.
+- Long transcripts are chunked, summarized, and then analyzed.
+- Gemini API failures are logged and preserved as raw response text when available.
+- The analysis prompt explicitly supports Hindi-English mixed conversations.
+- Structured logging records processing, transcription, LLM, and storage timings.
+
+Phase 4 adds a lightweight Streamlit dashboard for reviewing processed call data from SQLite.
+
+### Launch
+
+```powershell
+streamlit run app/dashboard.py
+```
+
+### Supported pages
+
+- Sales Director
+- Team Leader
+- Advisor
+
+### Screenshots placeholder
+
+Screenshots will be added in a future iteration.
+
 ## Project Structure
 
 ```

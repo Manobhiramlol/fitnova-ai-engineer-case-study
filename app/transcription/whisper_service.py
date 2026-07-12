@@ -36,4 +36,4 @@ class WhisperTranscriptionService:
         except TranscriptionError:
             raise
         except Exception as exc:
-            raise TranscriptionError(f"Whisper transcription failed: {exc}") from exc
+            raise TranscriptionError(f"Audio file is unreadable or corrupt: {exc}") from exc

@@ -32,4 +32,14 @@ class AudioValidator:
                 f"Supported: {', '.join(sorted(self.SUPPORTED_EXTENSIONS))}"
             )
 
+        try:
+            if path.stat().st_size == 0:
+                raise AudioValidationError(f"Audio file is empty: {path}")
+            with path.open("rb") as handle:
+                handle.read(16)
+        except AudioValidationError:
+            raise
+        except OSError as exc:
+            raise AudioValidationError(f"Audio file is unreadable or corrupt: {path}") from exc
+
         return path

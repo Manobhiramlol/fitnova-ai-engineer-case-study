@@ -43,6 +43,8 @@ class AnalysisResult(BaseModel):
     issue_tags: list[str] = Field(default_factory=list)
     flags: list[FlagItem] = Field(default_factory=list)
     score: int = Field(default=0, ge=1, le=10)
+    failure_reason: str | None = Field(default=None)
+    status: str | None = Field(default=None)
 
     @field_validator("issue_tags", mode="before")
     @classmethod
@@ -101,5 +103,7 @@ class CallResponse(BaseModel):
     trial_booking: int | None = None
     summary: str | None = None
     issue_tags: list[str] | None = None
+    failure_reason: str | None = None
+    status: str | None = None
 
     model_config = {"from_attributes": True}

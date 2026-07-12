@@ -1,6 +1,7 @@
 """LLM-based sales call analysis service."""
 
 import json
+import logging
 import re
 
 from pydantic import ValidationError
@@ -15,8 +16,11 @@ except ImportError:  # pragma: no cover - exercised in offline test environments
 from app.config import DEFAULT_GEMINI_MODEL
 from app.schemas import AnalysisResult
 
+logger = logging.getLogger("fitnova.llm")
+
 ANALYSIS_SYSTEM_PROMPT = """You are a sales call quality analyst for FitNova, a fitness company.
 Analyze the provided sales call transcript and return ONLY valid JSON with no markdown or extra text.
+The transcript may contain Hindi-English mixed conversations. Treat code-switched language naturally and do not require English-only content.
 
 Required JSON schema:
 {
@@ -84,9 +88,23 @@ class LLMAnalysisService:
                 payload = self._parse_json_payload(raw_response)
                 return AnalysisResult.model_validate(payload), raw_response
             except (LLMAnalysisError, json.JSONDecodeError, ValidationError) as exc:
+                logger.exception("Gemini analysis failed", extra={"attempt": attempt + 1, "error": str(exc)})
                 last_error = exc
 
         raise LLMAnalysisError(f"LLM analysis failed after retry: {last_error}")
+
+    def summarize_text(self, text: str) -> str:
+        """Summarize a transcript chunk for long-call handling."""
+        prompt = (
+            "Summarize the following sales call transcript chunk into a concise, useful summary "
+            "that preserves important objections, compliance points, and next steps.\n\n"
+            f"TRANSCRIPT CHUNK:\n{text}"
+        )
+        try:
+            return self._call_llm(prompt, retry=False, transcript_segments=None)
+        except Exception as exc:
+            logger.exception("Gemini summarization failed", extra={"error": str(exc)})
+            return text[:4000]
 
     def _build_user_prompt(self, transcript: str, transcript_segments: list[dict] | None, retry: bool) -> str:
         """Build the Gemini prompt with the full transcript and timestamped segments when available."""
@@ -137,7 +155,7 @@ class LLMAnalysisService:
         except Exception as exc:
             raise LLMAnalysisError(f"Gemini API request failed: {exc}") from exc
 
-        content = response.text
+        content = getattr(response, "text", None)
         if not content:
             raise LLMAnalysisError("Gemini returned an empty response.")
         return content.strip()

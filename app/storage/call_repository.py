@@ -1,12 +1,16 @@
 """SQLite persistence for call analysis records."""
 
 import json
+import logging
+import time
 
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models import Call
 from app.schemas import AnalysisResult, CallResponse, FlagItem
+
+logger = logging.getLogger("fitnova.storage")
 
 
 class StorageError(Exception):
@@ -29,6 +33,7 @@ class CallRepository:
         transcript_with_speakers: str | None = None,
     ) -> CallResponse:
         """Store a transcript and its analysis, returning the saved record."""
+        storage_started = time.perf_counter()
         try:
             call = Call(
                 audio_path=audio_path,
@@ -42,6 +47,10 @@ class CallRepository:
             self.db.add(call)
             self.db.commit()
             self.db.refresh(call)
+            logger.info(
+                "Saved call",
+                extra={"audio_path": audio_path, "storage_duration": time.perf_counter() - storage_started},
+            )
             return self._to_response(call)
         except SQLAlchemyError as exc:
             self.db.rollback()
@@ -71,4 +80,6 @@ class CallRepository:
             trial_booking=analysis_payload.get("trial_booking"),
             summary=analysis_payload.get("summary", ""),
             issue_tags=analysis_payload.get("issue_tags", []),
+            failure_reason=analysis_payload.get("failure_reason"),
+            status=analysis_payload.get("status"),
         )

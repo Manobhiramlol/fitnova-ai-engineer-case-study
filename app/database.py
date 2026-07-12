@@ -11,6 +11,11 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from app.config import get_settings
 
 
+def _ensure_models_imported() -> None:
+    """Import ORM models so Base.metadata includes the mapped tables."""
+    from app import models  # noqa: F401
+
+
 class Base(DeclarativeBase):
     """Declarative base for ORM models."""
 
@@ -40,6 +45,8 @@ def get_db() -> Generator[Session, None, None]:
 
 def init_db() -> None:
     """Create all database tables if they do not exist."""
+    _ensure_models_imported()
+
     settings = get_settings()
     if settings.database_url.startswith("sqlite:///"):
         db_path = settings.database_url.removeprefix("sqlite:///")

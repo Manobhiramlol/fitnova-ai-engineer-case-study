@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from app.analysis.llm_service import LLMAnalysisError
 from app.database import init_db
 from app.dependencies import get_call_pipeline
+from app.ingestion.sources import Call
 from app.ingestion.audio_validator import AudioValidationError
 from app.schemas import CallResponse, ProcessCallRequest
 from app.services.call_pipeline import CallPipelineService
@@ -42,7 +43,17 @@ def process_call(
 ) -> CallResponse:
     """Process a sales call audio file through the full analysis pipeline."""
     try:
-        return pipeline.process_call(request.audio_path)
+        call = Call(
+            call_id=request.audio_path,
+            audio_path=request.audio_path,
+            source_name="local",
+            advisor_id="mock-advisor",
+            team_id="mock-team",
+            organization_id="mock-organization",
+            created_at=None,
+            metadata={"input_path": request.audio_path},
+        )
+        return pipeline.process_call(call)
     except AudioValidationError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except TranscriptionError as exc:
