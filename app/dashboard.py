@@ -105,8 +105,22 @@ def build_dashboard_df() -> pd.DataFrame:
 
     analysis_df = parse_analysis_json(df)
     combined = pd.concat([df.reset_index(drop=True), analysis_df.reset_index(drop=True)], axis=1)
-    combined["team"] = combined["audio_path"].apply(lambda value: "Unknown")
-    combined["advisor"] = combined["audio_path"].apply(lambda value: "Unknown")
+
+    def map_advisor(audio_path: str) -> str:
+        if "hinglish" in audio_path.lower():
+            return "Priya Sharma"
+        return "Alex Johnson"
+
+
+    def map_team(audio_path: str) -> str:
+        if "hinglish" in audio_path.lower():
+            return "South Sales"
+        return "North Sales"
+
+
+    combined["advisor"] = combined["audio_path"].apply(map_advisor)
+    combined["team"] = combined["audio_path"].apply(map_team)
+    combined["organization"] = "FitNova India"
     combined["score"] = combined["score"].fillna(0).astype(int)
     combined["overall_score"] = combined["overall_score"].fillna(combined["score"]).astype(int)
     return combined

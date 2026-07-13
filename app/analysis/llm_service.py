@@ -105,6 +105,46 @@ class LLMAnalysisService:
         except Exception as exc:
             logger.exception("Gemini summarization failed", extra={"error": str(exc)})
             return text[:4000]
+    
+    def _redact_pii(self, transcript: str) -> str:
+        """Redact common PII before sending transcripts to Gemini."""
+
+        # Email addresses
+        transcript = re.sub(
+            r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+            "[EMAIL REDACTED]",
+            transcript,
+        )
+
+        # Indian phone numbers (+91 optional)
+        transcript = re.sub(
+            r"\b(?:\+91[- ]?)?[6-9]\d{9}\b",
+            "[PHONE REDACTED]",
+            transcript,
+        )
+
+        # Aadhaar number (12 digits)
+        transcript = re.sub(
+            r"\b\d{4}\s?\d{4}\s?\d{4}\b",
+            "[AADHAAR REDACTED]",
+            transcript,
+        )
+
+        # PAN number
+        transcript = re.sub(
+            r"\b[A-Z]{5}[0-9]{4}[A-Z]\b",
+            "[PAN REDACTED]",
+            transcript,
+        )
+
+        # Basic credit/debit card number (13–16 digits)
+        transcript = re.sub(
+            r"\b(?:\d[ -]*?){13,16}\b",
+            "[CARD REDACTED]",
+            transcript,
+        )
+
+        return transcript
 
     def _build_user_prompt(self, transcript: str, transcript_segments: list[dict] | None, retry: bool) -> str:
         """Build the Gemini prompt with the full transcript and timestamped segments when available."""
@@ -139,7 +179,9 @@ class LLMAnalysisService:
 
     def _call_llm(self, transcript: str, retry: bool, transcript_segments: list[dict] | None = None) -> str:
         """Send the transcript to the LLM and return raw response text."""
-        user_prompt = self._build_user_prompt(transcript, transcript_segments, retry)
+        safe_transcript = self._redact_pii(transcript)
+
+        user_prompt = self._build_user_prompt(safe_transcript,transcript_segments,retry)
 
         try:
             response = self.client.models.generate_content(
